@@ -77,8 +77,6 @@ const adminRoundButton = document.querySelector("#adminRoundButton");
 const adminOpenRegistrationButton = document.querySelector("#adminOpenRegistrationButton");
 const adminResetTournamentButton = document.querySelector("#adminResetTournamentButton");
 const adminDebugButton = document.querySelector("#adminDebugButton");
-const adminUsageButton = document.querySelector("#adminUsageButton");
-const adminUsageOutput = document.querySelector("#adminUsageOutput");
 const adminDebugOutput = document.querySelector("#adminDebugOutput");
 const passwordGate = document.querySelector("#passwordGate");
 const passwordForm = document.querySelector("#passwordForm");
@@ -1538,35 +1536,6 @@ const setRegistrationClosed = async (closed) => {
 adminRoundButton.addEventListener("click", () => setRegistrationClosed(true));
 adminOpenRegistrationButton.addEventListener("click", () => setRegistrationClosed(false));
 
-
-adminUsageButton?.addEventListener("click", async () => {
-  adminUsageButton.disabled = true;
-  adminUsageOutput.hidden = false;
-  adminUsageOutput.textContent = "Cloudflareの使用量を取得しています…";
-
-  try {
-    const usage = await fetchSessionJson("/api/do-usage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminPassword: authState.adminPassword }),
-    });
-    const count = (value) => value.toLocaleString("ja-JP");
-    adminUsageOutput.textContent = [
-      `集計期間（UTC） ${usage.start} ～ ${usage.end}`,
-      `アカウント全体の Durable Objects リクエスト数 約${count(usage.requests)}件`,
-      usage.allowance === null
-        ? "残り件数を表示するには、プランと必要な集計期間を設定してください。"
-        : `${usage.plan === "paid" ? "プランに含まれる枠" : "無料プランの日次枠"} ${count(usage.allowance)}件／残り約${count(usage.remaining)}件`,
-      "Cloudflare Analyticsの推定値です。反映に時間がかかる場合があります。",
-    ].join("\n");
-  } catch (error) {
-    adminUsageOutput.textContent = error.result?.error === "DO_USAGE_NOT_CONFIGURED"
-      ? "Cloudflare Pages にアカウントIDと Analytics API トークンを設定してください。"
-      : "使用量を取得できませんでした。管理者認証と Analytics API の設定を確認してください。";
-  } finally {
-    adminUsageButton.disabled = false;
-  }
-});
 
 adminDebugButton?.addEventListener("click", async () => {
   battleState.adminBusy = true;
