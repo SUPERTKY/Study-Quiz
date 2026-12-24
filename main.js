@@ -191,7 +191,7 @@ let answerIconTimerId = null;
 
 const yourTurnImage = "assets/images/ui/Icon/your_turn.png";
 const enemyTurnImage = "assets/images/ui/Icon/enemy_turn.png";
-const rouletteImages = [yourTurnImage, enemyTurnImage];
+const battleImageWaitMs = 1200;
 const rouletteStepCount = 18;
 const rouletteStepMs = 120;
 const rouletteFinalPauseMs = 650;
@@ -638,10 +638,56 @@ const waitForNextPaint = () =>
     window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
   });
 
-const preloadTurnRouletteImages = () => {
-  rouletteImages.forEach((src) => {
-    const image = new Image();
-    image.src = src;
+let battleImagePreparation;
+let rouletteFrames;
+
+const prepareBattleImages = () => {
+  if (battleImagePreparation) {
+    return battleImagePreparation;
+  }
+
+  const hudImages = [...battleScene.querySelectorAll(".hp-display__art")].map(async (art) => {
+    art.classList.add("uses-fallback");
+    try {
+      await Promise.all([...art.querySelectorAll("img")].map((image) => image.decode()));
+      art.classList.remove("uses-fallback");
+    } catch {
+      // Keep the CSS gauge when its artwork fails to load.
+    }
+  });
+
+  const enemyFrame = new Image();
+  enemyFrame.alt = "";
+  enemyFrame.draggable = false;
+  enemyFrame.src = enemyTurnImage;
+  const frames = [turnRouletteImage, enemyFrame];
+  rouletteFrames = frames.map((image, index) => {
+    const label = document.createElement("span");
+    label.className = "turn-roulette__label";
+    label.textContent = index === 0 ? "あなたのターン" : "相手のターン";
+    image.hidden = true;
+    label.hidden = true;
+    return { image, label, ready: false };
+  });
+  turnRoulette.append(enemyFrame, ...rouletteFrames.map((frame) => frame.label));
+  const frameImages = rouletteFrames.map(async (frame) => {
+    try {
+      await frame.image.decode();
+      frame.ready = true;
+    } catch {
+      // The label can serve as the roulette frame.
+    }
+  });
+
+  battleImagePreparation = Promise.all([...hudImages, ...frameImages]);
+  return battleImagePreparation;
+};
+
+const showRouletteFrame = (index) => {
+  rouletteFrames.forEach((frame, frameIndex) => {
+    const active = frameIndex === index;
+    frame.image.hidden = !active || !frame.ready;
+    frame.label.hidden = !active || frame.ready;
   });
 };
 
@@ -652,33 +698,29 @@ const stopTurnRoulette = () => {
 };
 
 const playTurnRoulette = async (firstIsPlayer) => {
-  const rouletteRunId = battleState.rouletteRunId + 1;
-  battleState.rouletteRunId = rouletteRunId;
-  const finalImage = firstIsPlayer ? yourTurnImage : enemyTurnImage;
-
-  preloadTurnRouletteImages();
+  const rouletteRunId = ++battleState.rouletteRunId;
   turnLabel.classList.add("is-hidden-before-start");
-  turnRouletteImage.src = rouletteImages[0];
   turnRoulette.hidden = false;
   turnRoulette.classList.add("is-playing");
-  await waitForNextPaint();
 
-  for (let step = 1; step <= rouletteStepCount; step += 1) {
+  for (let step = 0; step < rouletteStepCount; step += 1) {
     if (battleState.rouletteRunId !== rouletteRunId) {
-      stopTurnRoulette();
       return false;
     }
-    turnRouletteImage.src = rouletteImages[step % rouletteImages.length];
-    await wait(rouletteStepMs);
+    showRouletteFrame(step % rouletteFrames.length);
     await waitForNextPaint();
+    await wait(rouletteStepMs);
   }
 
   if (battleState.rouletteRunId !== rouletteRunId) {
-    stopTurnRoulette();
     return false;
   }
-  turnRouletteImage.src = finalImage;
+  showRouletteFrame(firstIsPlayer ? 0 : 1);
+  await waitForNextPaint();
   await wait(rouletteFinalPauseMs);
+  if (battleState.rouletteRunId !== rouletteRunId) {
+    return false;
+  }
   stopTurnRoulette();
   return true;
 };
@@ -1265,7 +1307,14 @@ const beginMatchedBattle = async (match) => {
   }
   battleState.phase = "roulette";
   setBattleMessage("参加が確定しました。順番を決めています。");
-  await loadQuestions();
+  const rouletteRunId = battleState.rouletteRunId;
+  await Promise.all([
+    loadQuestions(),
+    Promise.race([prepareBattleImages(), wait(battleImageWaitMs)]),
+  ]);
+  if (battleState.phase !== "roulette" || battleState.rouletteRunId !== rouletteRunId) {
+    return;
+  }
   battleScene.classList.add("is-visible");
   playBattleAudio();
   const firstIsPlayer = match.firstPlayerId === battleState.playerId;
@@ -1339,9 +1388,14 @@ const startBattleScene = async () => {
 
   matchingButton.disabled = true;
   nextScreen.classList.add("is-battle-starting");
+  resetBattle();
+  const rouletteRunId = battleState.rouletteRunId;
+  await Promise.race([prepareBattleImages(), wait(battleImageWaitMs)]);
+  if (battleState.rouletteRunId !== rouletteRunId) {
+    return;
+  }
   battleScene.classList.add("is-visible");
   playBattleAudio();
-  resetBattle();
   setBattleMessage("相手を探しています...");
   await pollMatching();
   if (!battleState.matchingTimerId && battleState.phase === "matching") {
@@ -1350,6 +1404,7 @@ const startBattleScene = async () => {
 };
 
 const showNextScreen = () => {
+  prepareBattleImages();
   opening.hidden = true;
   nextScreen.classList.add("is-visible");
   fadeOverlay.classList.remove("is-dark");
