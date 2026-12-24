@@ -1058,6 +1058,10 @@ img {
   animation: roulette-pulse 160ms linear infinite;
 }
 
+.turn-roulette.is-settled img {
+  animation: none;
+}
+
 .turn-roulette[hidden],
 .turn-roulette > [hidden] {
   display: none;
