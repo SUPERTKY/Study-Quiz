@@ -13,7 +13,7 @@ const matchHeartbeatWriteIntervalMs = 30000;
 const sessionIdlePollMs = 30000;
 const forcedMatchSyncCooldownMs = 3000;
 const turnHandoffWatchdogMs = 9000;
-const opponentAbsenceWinMessage = "相手の接続が切れたため、勝利しました。";
+const matchInterruptedMessage = "対戦が中断されました。";
 const sessionRequestTimeoutMs = 12000;
 const sessionRetryDelayMs = 350;
 const sessionRetryJitterMs = 250;
@@ -163,6 +163,7 @@ const battleState = {
   round: 0,
   closingRound: false,
   adminBusy: false,
+  lobbyNotice: "",
   playerId: localStorage.getItem("schoolRpgPlayerId") || crypto.randomUUID(),
   match: null,
   lastMatchVersion: -1,
@@ -404,8 +405,8 @@ const updateSessionUi = () => {
   matchingButton.title = battleState.hosted ? `${subject.label}で参加開始` : "";
   matchingButton.classList.toggle("is-visible", battleState.hosted && titleImage.classList.contains("is-settled"));
   if (sessionNotice) {
-    sessionNotice.hidden = battleState.hosted && !isEliminated && !battleState.closingRound;
-    sessionNotice.textContent = !battleState.hosted ? "現在実施していません。管理者が開始するまで参加できません。" : isEliminated ? "今回は終了したため、次の回まで参加できません。" : "参加受付は締め切りです。募集の再開を待ってください。";
+    sessionNotice.hidden = !battleState.lobbyNotice && battleState.hosted && !isEliminated && !battleState.closingRound;
+    sessionNotice.textContent = battleState.lobbyNotice || (!battleState.hosted ? "現在実施していません。管理者が開始するまで参加できません。" : isEliminated ? "今回は終了したため、次の回まで参加できません。" : "参加受付は締め切りです。募集の再開を待ってください。");
     sessionNotice.classList.toggle("is-visible", !sessionNotice.hidden && titleImage.classList.contains("is-settled"));
   }
   if (adminStatus) {
@@ -692,7 +693,7 @@ const showRouletteFrame = (index) => {
 };
 
 const stopTurnRoulette = () => {
-  turnRoulette.classList.remove("is-playing");
+  turnRoulette.classList.remove("is-playing", "is-settled");
   turnRoulette.hidden = true;
   turnLabel.classList.remove("is-hidden-before-start");
 };
@@ -715,6 +716,7 @@ const playTurnRoulette = async (firstIsPlayer) => {
   if (battleState.rouletteRunId !== rouletteRunId) {
     return false;
   }
+  turnRoulette.classList.add("is-settled");
   showRouletteFrame(firstIsPlayer ? 0 : 1);
   await waitForNextPaint();
   await wait(rouletteFinalPauseMs);
@@ -1039,13 +1041,19 @@ const startPlayerTurn = () => {
 
 
 const applyRemoteMatch = (match) => {
-  if (!match || !match.playerIds?.includes(battleState.playerId)) {
+  if (!match || match.id !== battleState.match?.id || !match.playerIds?.includes(battleState.playerId)) {
     return;
   }
   const opponentId = match.playerIds.find((id) => id !== battleState.playerId);
   const previousVersion = battleState.lastMatchVersion;
   const incomingVersion = Number.isInteger(match.version) ? match.version : previousVersion;
   if (incomingVersion < previousVersion) {
+    return;
+  }
+
+  if (match.finished && match.disconnectReason) {
+    battleState.lobbyNotice = matchInterruptedMessage;
+    forceReturnToTitle(matchInterruptedMessage);
     return;
   }
 
@@ -1077,9 +1085,6 @@ const applyRemoteMatch = (match) => {
 
   if (match.finished) {
     stopMatchSync();
-    if (match.disconnectReason && match.winnerPlayerId === battleState.playerId) {
-      setBattleMessage(opponentAbsenceWinMessage);
-    }
     showResult(match.winnerPlayerId === battleState.playerId ? "win" : "lose");
     return;
   }
@@ -1095,8 +1100,9 @@ const applyRemoteMatch = (match) => {
 
 const shouldPollMatchSync = () =>
   battleState.match?.id &&
-  document.visibilityState === "visible" &&
-  ["opponent", "roulette", "resolving"].includes(battleState.phase);
+  ["player", "question", "opponent", "roulette", "resolving"].includes(battleState.phase) &&
+  (Date.now() - battleState.lastMatchHeartbeatAt >= matchHeartbeatWriteIntervalMs ||
+    (document.visibilityState === "visible" && ["opponent", "roulette", "resolving"].includes(battleState.phase)));
 
 const getNextMatchSyncDelay = () => (battleState.phase === "opponent" ? matchSyncActivePollMs : matchSyncPollMs);
 
@@ -1113,6 +1119,7 @@ const syncMatch = async ({ force = false } = {}) => {
   if (!battleState.match?.id || battleState.phase === "finished" || battleState.syncInFlight || (!force && !shouldPollMatchSync())) {
     return;
   }
+  const matchId = battleState.match.id;
   battleState.syncInFlight = true;
   try {
     const now = Date.now();
@@ -1120,20 +1127,28 @@ const syncMatch = async ({ force = false } = {}) => {
     const session = await postSessionAction({
       action: "getMatch",
       playerId: battleState.playerId,
-      matchId: battleState.match.id,
+      matchId,
       heartbeat: shouldWriteHeartbeat,
     });
+    if (battleState.match?.id !== matchId) {
+      return;
+    }
     if (shouldWriteHeartbeat) {
       battleState.lastMatchHeartbeatAt = now;
     }
     applyRemoteSession(session);
     if (session.match) {
       applyRemoteMatch(session.match);
-    } else if (["missing", "disconnected"].includes(session.matchStatus)) {
+    } else if (session.matchStatus === "disconnected") {
+      battleState.lobbyNotice = matchInterruptedMessage;
+      forceReturnToTitle(matchInterruptedMessage);
+    } else if (session.matchStatus === "missing") {
       forceReturnToTitle("相手との接続状態を確認できませんでした。もう一度参加してください。");
     }
   } catch (error) {
-    setBattleMessage("相手との同期に失敗しました。自動で再接続しています...");
+    if (battleState.match?.id === matchId) {
+      setBattleMessage("相手との同期に失敗しました。自動で再接続しています...");
+    }
   } finally {
     battleState.syncInFlight = false;
   }
@@ -1189,6 +1204,7 @@ const finishBattleIfNeeded = () => {
 };
 
 const applySkillResult = async (skillKey, effectivePoint, correct, wrong) => {
+  const matchId = battleState.match?.id;
   const skill = skills[skillKey];
   const effectValue = Math.round(skill.base + effectivePoint * skill.perPoint);
   const accuracy = getQuestionAccuracy(correct, wrong);
@@ -1221,7 +1237,7 @@ const applySkillResult = async (skillKey, effectivePoint, correct, wrong) => {
       actionId: crypto.randomUUID(),
       expectedVersion: battleState.match?.version,
       playerId: battleState.playerId,
-      matchId: battleState.match?.id,
+      matchId,
       skillKey,
       skillType: skill.type,
       effectValue,
@@ -1230,9 +1246,15 @@ const applySkillResult = async (skillKey, effectivePoint, correct, wrong) => {
       correct,
       wrong,
     });
+    if (battleState.match?.id !== matchId) {
+      return;
+    }
     applyRemoteSession(session);
     applyRemoteMatch(session.match);
   } catch (error) {
+    if (battleState.match?.id !== matchId) {
+      return;
+    }
     if (error.result?.match) {
       applyRemoteSession(error.result);
       applyRemoteMatch(error.result.match);
@@ -1386,6 +1408,8 @@ const startBattleScene = async () => {
     return;
   }
 
+  battleState.lobbyNotice = "";
+  updateSessionUi();
   matchingButton.disabled = true;
   nextScreen.classList.add("is-battle-starting");
   resetBattle();
