@@ -1,9 +1,8 @@
 const sessionKey = "current";
 const validSubjectKeys = new Set(["math", "japanese", "english", "science", "social"]);
 const waitingPlayerTimeoutMs = 90000;
-// Polling two clients through KV can be delayed or reordered, so keep automatic absence detection conservative.
-// Explicit leave signals still resolve immediately, but heartbeat-only ghost cleanup waits long enough to avoid false disconnects.
-const matchPlayerTimeoutMs = 20 * 60 * 1000;
+// Allow several missed 30-second heartbeats before interrupting a match.
+const matchPlayerTimeoutMs = 2 * 60 * 1000;
 const matchHeartbeatTtlSeconds = 60 * 60;
 const matchHeartbeatKeyPrefix = "match:";
 const durableObjectBindingName = "GAME_SESSION_DO";
@@ -284,35 +283,32 @@ const readMatchHeartbeat = async (env, match, playerId) => {
   return match.lastSeenByPlayerId?.[playerId];
 };
 
-const finishMatchByForfeit = (session, match, forfeitingPlayerId, now = Date.now()) => {
+const interruptMatch = (match, disconnectedPlayerId, now = Date.now()) => {
   if (!match || match.finished) {
     return match;
   }
 
-  const winnerPlayerId = getOpponentId(match, forfeitingPlayerId);
   match.finished = true;
-  match.winnerPlayerId = winnerPlayerId ?? null;
-  match.loserPlayerId = forfeitingPlayerId;
-  match.disconnectedPlayerId = forfeitingPlayerId;
-  match.disconnectReason = "playerForfeited";
+  match.winnerPlayerId = null;
+  match.loserPlayerId = null;
+  match.disconnectedPlayerId = disconnectedPlayerId;
+  match.disconnectReason = "connectionLost";
   match.version = (Number.isInteger(match.version) ? match.version : 0) + 1;
   match.updatedAt = now;
-  if (forfeitingPlayerId && !session.eliminatedPlayerIds.includes(forfeitingPlayerId)) {
-    session.eliminatedPlayerIds.push(forfeitingPlayerId);
-  }
   return match;
 };
 
-const finishMatchIfOpponentTimedOut = async (env, session, match, playerId, now = Date.now()) => {
+const finishMatchIfOpponentTimedOut = async (env, match, playerId, now = Date.now()) => {
   const allPlayersAcknowledged = match.playerIds?.every((id) => match.acknowledgedByPlayerId?.[id] === true);
   if (!allPlayersAcknowledged) {
     return match;
   }
 
   const opponentId = getOpponentId(match, playerId);
-  const opponentLastSeen = (await readMatchHeartbeat(env, match, opponentId)) ?? match.updatedAt ?? match.createdAt ?? now;
+  const lastHeartbeat = (await readMatchHeartbeat(env, match, opponentId)) ?? match.createdAt ?? now;
+  const opponentLastSeen = Math.max(lastHeartbeat, match.allPlayersAcknowledgedAt ?? 0);
   if (now - opponentLastSeen > matchPlayerTimeoutMs) {
-    finishMatchByForfeit(session, match, opponentId, now);
+    interruptMatch(match, opponentId, now);
   }
   return match;
 };
@@ -470,12 +466,16 @@ const handlePost = async ({ request, env, durableObjectForwardError }) => {
       return json({ ...session, matchStatus: "missing" });
     }
 
+    if (match.finished) {
+      return json({ ...session, matchStatus: "finished", match });
+    }
+
     if (payload?.heartbeat !== false) {
       await writeMatchHeartbeat(env, match, playerId, now);
     } else {
       touchMatchPlayer(match, playerId, now);
     }
-    await finishMatchIfOpponentTimedOut(env, session, match, playerId, now);
+    await finishMatchIfOpponentTimedOut(env, match, playerId, now);
     // Do not persist ordinary polling by rewriting the whole session: a stale getMatch
     // write can overwrite a just-submitted skill in KV and leave the other player stuck
     // on an old turn. Heartbeats are stored separately above, and the session is persisted
@@ -492,7 +492,7 @@ const handlePost = async ({ request, env, durableObjectForwardError }) => {
     session.waitingPlayers = session.waitingPlayers.filter((player) => player.id !== playerId);
     const match = session.matches[matchId] ?? Object.values(session.matches).find((item) => isCurrentRoundMatch(session, item) && item.playerIds?.includes(playerId));
     if (match?.playerIds?.includes(playerId) && match.finished !== true) {
-      finishMatchByForfeit(session, match, playerId);
+      interruptMatch(match, playerId);
     }
     return json(await writeSession(env, session));
   }
