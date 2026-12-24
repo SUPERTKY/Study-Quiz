@@ -57,6 +57,7 @@ const damageHugeAudio = document.querySelector("#damageHugeAudio");
 const recoverAudio = document.querySelector("#recoverAudio");
 const guardAudio = document.querySelector("#guardAudio");
 const correctAudio = document.querySelector("#correctAudio");
+const incorrectAudio = document.querySelector("#incorrectAudio");
 const fallOverAudio = document.querySelector("#fallOverAudio");
 const victoryAudio = document.querySelector("#victoryAudio");
 const defeatAudio = document.querySelector("#defeatAudio");
@@ -586,9 +587,7 @@ const playAnswerIcon = (isCorrect) => {
     }
   });
   answerIconTimerId = window.setTimeout(hideAnswerIcon, feedbackDurationMs + 80);
-  if (isCorrect) {
-    playAudioFromStart(correctAudio);
-  }
+  playAudioFromStart(isCorrect ? correctAudio : incorrectAudio);
 };
 
 const forceReturnToTitle = (message = "最初の画面に戻りました。") => {
