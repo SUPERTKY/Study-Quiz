@@ -347,7 +347,7 @@ const getOpponentId = (match, playerId) => match.playerIds.find((id) => id !== p
 
 const normalizeNumber = (value, fallback = 0) => (Number.isFinite(value) ? value : fallback);
 
-const requireAdmin = (payload, env = {}) => {
+export const requireAdmin = (payload, env = {}) => {
   const expectedPassword = env.ADMIN_PASSWORD ?? "";
   if (!expectedPassword) {
     return { ok: false, response: json({ ok: false, error: "ADMIN_PASSWORD_NOT_CONFIGURED" }, { status: 400 }) };
