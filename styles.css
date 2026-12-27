@@ -701,10 +701,29 @@ img {
 
 .player-name-button {
   position: absolute;
-  left: var(--lobby-edge);
-  bottom: calc(var(--lobby-edge) + var(--admin-button-size) + 8px);
+  right: var(--lobby-edge);
+  bottom: var(--lobby-edge);
   z-index: 2;
-  min-height: 44px;
+  width: clamp(72px, 10.5vw, 123px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.player-name-button img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.player-name-button:hover {
+  filter: brightness(1.12) drop-shadow(0 0 10px rgba(255, 255, 255, 0.32));
+}
+
+.player-name-button:focus-visible {
+  outline: 2px solid #f7d36a;
+  outline-offset: 4px;
 }
 
 .player-name-dialog {
@@ -812,7 +831,6 @@ img {
 .admin-screen__back,
 .password-gate__submit,
 .password-gate__cancel,
-.player-name-button,
 .player-name-dialog__save,
 .player-name-dialog__cancel {
   min-width: 120px;

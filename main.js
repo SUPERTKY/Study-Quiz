@@ -1461,7 +1461,7 @@ const showNextScreen = () => {
 };
 
 if (savedPlayerName) {
-  playerNameButton.textContent = "名前を変更";
+  playerNameButton.setAttribute("aria-label", "名前を変更");
 }
 
 playerNameButton.addEventListener("click", () => {
@@ -1489,7 +1489,7 @@ playerNameForm.addEventListener("submit", (event) => {
   }
 
   savedPlayerName = name;
-  playerNameButton.textContent = "名前を変更";
+  playerNameButton.setAttribute("aria-label", "名前を変更");
   playerNameDialog.close();
 });
 
