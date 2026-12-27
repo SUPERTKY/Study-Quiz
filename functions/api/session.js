@@ -28,8 +28,29 @@ const defaultSession = {
 
 let memorySession = defaultSession;
 
+const sessionResponseBody = (body) => {
+  if (!body.waitingPlayers || !body.matches) {
+    return body;
+  }
+
+  // Display names travel with the selected match, not the session-wide lists.
+  return {
+    ...body,
+    waitingPlayers: body.waitingPlayers.map(({ displayName, ...player }) => player),
+    matches: Object.fromEntries(
+      Object.entries(body.matches).map(([id, match]) => {
+        if (!match?.displayNamesByPlayerId) {
+          return [id, match];
+        }
+        const { displayNamesByPlayerId, ...summary } = match;
+        return [id, summary];
+      }),
+    ),
+  };
+};
+
 const json = (body, init = {}) =>
-  Response.json(body, {
+  Response.json(sessionResponseBody(body), {
     ...init,
     headers: {
       "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -93,6 +114,9 @@ const getSessionStores = (env = {}) => {
 };
 
 
+const normalizeDisplayName = (name) =>
+  typeof name === "string" ? Array.from(name.trim()).slice(0, 20).join("").trimEnd() : "";
+
 const normalizeSession = (session) => ({
   hosted: session?.hosted === true,
   selectedSubjectKey: validSubjectKeys.has(session?.selectedSubjectKey) ? session.selectedSubjectKey : "math",
@@ -105,6 +129,7 @@ const normalizeSession = (session) => ({
         .filter((player) => player?.id)
         .map((player) => ({
           id: String(player.id),
+          displayName: normalizeDisplayName(player.displayName),
           joinedAt: Number.isFinite(player.joinedAt) ? player.joinedAt : 0,
           tournamentId: Number.isInteger(player.tournamentId) ? player.tournamentId : session?.tournamentId,
           round: Number.isInteger(player.round) ? player.round : session?.round,
@@ -313,13 +338,14 @@ const finishMatchIfOpponentTimedOut = async (env, match, playerId, now = Date.no
   return match;
 };
 
-const createMatch = (session, playerId, opponentId) => {
+const createMatch = (session, { id: playerId, displayName }, { id: opponentId, displayName: opponentName }) => {
   const firstPlayerId = Math.random() < 0.5 ? playerId : opponentId;
   const match = {
     id: randomId(),
     tournamentId: session.tournamentId,
     round: session.round,
     playerIds: [playerId, opponentId],
+    displayNamesByPlayerId: { [playerId]: displayName, [opponentId]: opponentName },
     firstPlayerId,
     turnPlayerId: firstPlayerId,
     version: 0,
@@ -400,6 +426,7 @@ const handlePost = async ({ request, env, durableObjectForwardError }) => {
 
   if (action === "joinMatch") {
     const playerId = String(payload?.playerId ?? "");
+    const displayName = normalizeDisplayName(payload?.displayName);
     const now = Date.now();
     if (!playerId) {
       return json({ ...session, matchStatus: "missing" }, { status: 400 });
@@ -440,7 +467,7 @@ const handlePost = async ({ request, env, durableObjectForwardError }) => {
     if (otherPlayers.length > 0) {
       const opponent = otherPlayers[Math.floor(Math.random() * otherPlayers.length)];
       session.waitingPlayers = session.waitingPlayers.filter((player) => player.id !== playerId && player.id !== opponent.id);
-      const match = createMatch(session, playerId, opponent.id);
+      const match = createMatch(session, { id: playerId, displayName }, opponent);
       return json({ ...(await writeSession(env, session)), matchStatus: "matchedPending", match });
     }
 
@@ -451,7 +478,7 @@ const handlePost = async ({ request, env, durableObjectForwardError }) => {
 
     session.waitingPlayers = [
       ...session.waitingPlayers.filter((player) => isCurrentRoundPlayer(session, player) && player.id !== playerId),
-      { id: playerId, joinedAt: now, tournamentId: session.tournamentId, round: session.round },
+      { id: playerId, displayName, joinedAt: now, tournamentId: session.tournamentId, round: session.round },
     ];
     return json({ ...(await writeSession(env, session)), matchStatus: "waiting" });
   }

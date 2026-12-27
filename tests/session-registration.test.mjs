@@ -71,3 +71,33 @@ test('repeated close requests and older clients do not advance rounds or clear m
   assert.equal(repeated.round, paired.round);
   assert.deepEqual(repeated.matches, paired.matches);
 });
+
+test('display names survive matchmaking and stay out of session-wide lists', async () => {
+  const f = fixture();
+  await f.admin({ action: 'adminSave', hosted: true });
+  const waiting = (await f.post({ action: 'joinMatch', playerId: 'a', displayName: '  しろねこ  ' })).body;
+  assert.equal(waiting.waitingPlayers[0].displayName, undefined);
+  assert.equal((await f.get()).waitingPlayers[0].displayName, undefined);
+
+  const paired = (await f.post({ action: 'joinMatch', playerId: 'b', displayName: '星'.repeat(21) })).body;
+  const names = { a: 'しろねこ', b: '星'.repeat(20) };
+  assert.deepEqual(paired.match.displayNamesByPlayerId, names);
+  assert.equal(paired.matches[paired.match.id].displayNamesByPlayerId, undefined);
+
+  const confirmed = (await f.post({ action: 'joinMatch', playerId: 'a' })).body;
+  assert.equal(confirmed.matchStatus, 'matched');
+  assert.deepEqual(confirmed.match.displayNamesByPlayerId, names);
+  const synced = (await f.post({ action: 'getMatch', playerId: 'b', matchId: paired.match.id })).body;
+  assert.deepEqual(synced.match.displayNamesByPlayerId, names);
+  assert.equal((await f.get()).matches[paired.match.id].displayNamesByPlayerId, undefined);
+});
+
+test('missing and blank display names do not block participation', async () => {
+  const f = fixture();
+  await f.admin({ action: 'adminSave', hosted: true });
+  await f.post({ action: 'joinMatch', playerId: 'a' });
+  await f.post({ action: 'joinMatch', playerId: 'b', displayName: '　 ' });
+  const confirmed = (await f.post({ action: 'joinMatch', playerId: 'a' })).body;
+  assert.equal(confirmed.matchStatus, 'matched');
+  assert.deepEqual(confirmed.match.displayNamesByPlayerId, { a: '', b: '' });
+});

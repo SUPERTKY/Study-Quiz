@@ -44,7 +44,8 @@
           <form id="playerNameForm" class="player-name-dialog__panel">
             <h2 id="playerNameTitle">名前の設定</h2>
             <label class="player-name-dialog__label" for="playerNameInput">表示名（ニックネーム）</label>
-            <input id="playerNameInput" class="player-name-dialog__input" type="text" maxlength="20" autocomplete="off" required autofocus />
+            <input id="playerNameInput" class="player-name-dialog__input" type="text" maxlength="20" autocomplete="off" aria-describedby="playerNameHint" autofocus />
+            <p id="playerNameHint" class="player-name-dialog__hint">バトルで相手にも表示されます。空欄で保存すると名前を消せます。</p>
             <p id="playerNameError" class="player-name-dialog__error" role="alert"></p>
             <div class="player-name-dialog__actions">
               <button id="playerNameCancelButton" class="player-name-dialog__cancel" type="button">キャンセル</button>
@@ -127,20 +128,18 @@
             <p id="answerFeedback" class="question-panel__feedback" aria-live="assertive"></p>
             <img id="answerFeedbackIcon" class="answer-feedback-icon" alt="" aria-hidden="true" hidden />
           </section>
-          <img
-            class="battle-character battle-character--player"
-            src="assets/images/characters/player_default.png"
-            alt="自分"
-          />
+          <div class="battle-fighter battle-fighter--player">
+            <span id="playerBattleName" class="battle-fighter__name" dir="auto" hidden>自分</span>
+            <img class="battle-character battle-character--player" src="assets/images/characters/player_default.png" alt="自分" />
+          </div>
           <div id="playerGuardOverlay" class="guard-overlay" aria-hidden="true">
             <img class="guard-overlay__image" src="assets/images/ui/guard.png" alt="" />
             <span id="playerGuardValue" class="guard-overlay__value">0%</span>
           </div>
-          <img
-            class="battle-character battle-character--opponent"
-            src="assets/images/characters/opponent_default.png"
-            alt="相手"
-          />
+          <div class="battle-fighter battle-fighter--opponent">
+            <span id="opponentBattleName" class="battle-fighter__name" dir="auto" hidden>相手</span>
+            <img class="battle-character battle-character--opponent" src="assets/images/characters/opponent_default.png" alt="相手" />
+          </div>
           <div id="opponentGuardOverlay" class="guard-overlay guard-overlay--opponent" aria-hidden="true">
             <img class="guard-overlay__image" src="assets/images/ui/guard.png" alt="" />
             <span id="opponentGuardValue" class="guard-overlay__value">0%</span>

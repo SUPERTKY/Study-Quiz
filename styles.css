@@ -405,16 +405,48 @@ img {
   transform: translateX(-50%);
 }
 
-.battle-character {
+.battle-fighter {
   position: absolute;
   top: 52%;
+  width: min(30vw, 320px);
+  transform: translateY(-50%);
+}
+
+.battle-fighter--player {
+  left: 10%;
+}
+
+.battle-fighter--opponent {
+  right: 10%;
+}
+
+.battle-fighter__name {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  width: max-content;
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(16, 14, 12, 0.86);
+  color: #fff4cf;
+  font-size: clamp(0.75rem, 2vw, 1rem);
+  font-weight: 900;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.battle-character {
   --damage-brightness: 1.15;
   --damage-shake: 4px;
   --damage-duration: 260ms;
-  width: min(30vw, 320px);
+  display: block;
+  width: 100%;
   max-height: 44vh;
   object-fit: contain;
-  transform: translateY(-50%);
 }
 
 .battle-character.is-taking-damage {
@@ -453,7 +485,7 @@ img {
   0%,
   100% {
     filter: none;
-    transform: translate(0, -50%);
+    transform: translateX(0);
   }
 
   12%,
@@ -464,7 +496,7 @@ img {
       saturate(6)
       hue-rotate(315deg)
       brightness(var(--damage-brightness));
-    transform: translate(calc(var(--damage-shake) * -1), -50%);
+    transform: translateX(calc(var(--damage-shake) * -1));
   }
 
   24%,
@@ -475,7 +507,7 @@ img {
       saturate(6)
       hue-rotate(315deg)
       brightness(var(--damage-brightness));
-    transform: translate(var(--damage-shake), -50%);
+    transform: translateX(var(--damage-shake));
   }
 }
 
@@ -493,14 +525,6 @@ img {
       hue-rotate(55deg)
       brightness(1.35);
   }
-}
-
-.battle-character--player {
-  left: 10%;
-}
-
-.battle-character--opponent {
-  right: 10%;
 }
 
 .guard-overlay {
@@ -746,6 +770,12 @@ img {
 
 .player-name-dialog__panel h2 {
   margin: 0 0 16px;
+}
+
+.player-name-dialog__hint {
+  margin: 8px 0 0;
+  color: #cbd5e1;
+  font-size: 0.875rem;
 }
 
 .player-name-dialog__error:empty {
@@ -1153,7 +1183,7 @@ img {
 
 @keyframes defeated-fade {
   0% { opacity: 1; filter: none; }
-  100% { opacity: 0; filter: blur(4px) grayscale(1); transform: translateY(-50%) scale(0.88); }
+  100% { opacity: 0; filter: blur(4px) grayscale(1); transform: scale(0.88); }
 }
 
 .result-overlay {

@@ -115,6 +115,8 @@ const playerHpGauge = document.querySelector("#playerHpGauge");
 const opponentHpGauge = document.querySelector("#opponentHpGauge");
 const playerCharacter = document.querySelector(".battle-character--player");
 const opponentCharacter = document.querySelector(".battle-character--opponent");
+const playerBattleName = document.querySelector("#playerBattleName");
+const opponentBattleName = document.querySelector("#opponentBattleName");
 const playerGuardOverlay = document.querySelector("#playerGuardOverlay");
 const playerGuardValue = document.querySelector("#playerGuardValue");
 const opponentGuardOverlay = document.querySelector("#opponentGuardOverlay");
@@ -1296,6 +1298,8 @@ const useSkill = (skillKey) => {
 
 const resetBattle = () => {
   battleState.phase = "idle";
+  playerBattleName.hidden = true;
+  opponentBattleName.hidden = true;
   battleState.playerHp = maxHp;
   battleState.opponentHp = maxHp;
   battleState.playerGuardReduction = 0;
@@ -1317,6 +1321,10 @@ const resetBattle = () => {
 
 const hydrateRemoteMatch = (match) => {
   const opponentId = match.playerIds.find((id) => id !== battleState.playerId);
+  playerBattleName.textContent = (match.displayNamesByPlayerId?.[battleState.playerId] ?? savedPlayerName) || "自分";
+  opponentBattleName.textContent = match.displayNamesByPlayerId?.[opponentId] || "相手";
+  playerBattleName.hidden = false;
+  opponentBattleName.hidden = false;
   battleState.match = match;
   battleState.lastMatchVersion = Number.isInteger(match.version) ? match.version : -1;
   battleState.playerHp = match.hpByPlayerId?.[battleState.playerId] ?? maxHp;
@@ -1371,7 +1379,11 @@ const pollMatching = async () => {
 
   battleState.phase = "matching";
   try {
-    const session = await postSessionAction({ action: "joinMatch", playerId: battleState.playerId });
+    const session = await postSessionAction({
+      action: "joinMatch",
+      playerId: battleState.playerId,
+      displayName: savedPlayerName,
+    });
     if (battleState.phase !== "matching") {
       return;
     }
@@ -1475,21 +1487,19 @@ playerNameCancelButton.addEventListener("click", () => playerNameDialog.close())
 playerNameForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const name = playerNameInput.value.trim();
-  if (!name) {
-    playerNameError.textContent = "名前を入力してください。";
-    playerNameInput.focus();
-    return;
-  }
-
   try {
-    localStorage.setItem(playerNameStorageKey, name);
+    if (name) {
+      localStorage.setItem(playerNameStorageKey, name);
+    } else {
+      localStorage.removeItem(playerNameStorageKey);
+    }
   } catch {
     playerNameError.textContent = "このブラウザーに名前を保存できませんでした。";
     return;
   }
 
   savedPlayerName = name;
-  playerNameButton.setAttribute("aria-label", "名前を変更");
+  playerNameButton.setAttribute("aria-label", name ? "名前を変更" : "名前を保存");
   playerNameDialog.close();
 });
 
