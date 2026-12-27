@@ -37,6 +37,19 @@
         <button id="adminButton" class="admin-button" type="button" aria-label="管理者画面を開く">
           <img src="assets/images/ui/Administrator.png" alt="管理者" />
         </button>
+        <button id="playerNameButton" class="player-name-button" type="button" hidden>名前を保存</button>
+        <dialog id="playerNameDialog" class="player-name-dialog" aria-labelledby="playerNameTitle">
+          <form id="playerNameForm" class="player-name-dialog__panel">
+            <h2 id="playerNameTitle">名前の設定</h2>
+            <label class="player-name-dialog__label" for="playerNameInput">表示名（ニックネーム）</label>
+            <input id="playerNameInput" class="player-name-dialog__input" type="text" maxlength="20" autocomplete="off" required autofocus />
+            <p id="playerNameError" class="player-name-dialog__error" role="alert"></p>
+            <div class="player-name-dialog__actions">
+              <button id="playerNameCancelButton" class="player-name-dialog__cancel" type="button">キャンセル</button>
+              <button class="player-name-dialog__save" type="submit">保存</button>
+            </div>
+          </form>
+        </dialog>
         <section id="adminScreen" class="admin-screen" aria-label="管理者画面" hidden>
           <div class="admin-screen__panel">
             <h1>管理者画面</h1>

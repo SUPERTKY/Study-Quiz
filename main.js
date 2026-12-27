@@ -66,6 +66,12 @@ const nextScreen = document.querySelector("#nextScreen");
 const titleImage = document.querySelector("#titleImage");
 const matchingButton = document.querySelector("#matchingButton");
 const sessionNotice = document.querySelector("#sessionNotice");
+const playerNameButton = document.querySelector("#playerNameButton");
+const playerNameDialog = document.querySelector("#playerNameDialog");
+const playerNameForm = document.querySelector("#playerNameForm");
+const playerNameInput = document.querySelector("#playerNameInput");
+const playerNameError = document.querySelector("#playerNameError");
+const playerNameCancelButton = document.querySelector("#playerNameCancelButton");
 const adminButton = document.querySelector("#adminButton");
 const adminScreen = document.querySelector("#adminScreen");
 const adminBackButton = document.querySelector("#adminBackButton");
@@ -191,6 +197,8 @@ const battleState = {
   },
 };
 localStorage.setItem("schoolRpgPlayerId", battleState.playerId);
+const playerNameStorageKey = "schoolRpgPlayerName";
+let savedPlayerName = localStorage.getItem(playerNameStorageKey) ?? "";
 let answerIconTimerId = null;
 
 const yourTurnImage = "assets/images/ui/Icon/your_turn.png";
@@ -397,6 +405,9 @@ const updateAdminButtonStates = () => {
 };
 
 const updateSessionUi = () => {
+  playerNameButton.hidden = !titleImage.classList.contains("is-settled")
+    || nextScreen.classList.contains("is-battle-starting")
+    || !adminScreen.hidden;
   const subject = getSelectedSubject();
   const statusText = battleState.hosted
     ? `実施中: ${subject.label} / 実施${battleState.tournamentId} / 参加受付: ${battleState.closingRound ? "締め切り" : "募集中"}`
@@ -1413,6 +1424,7 @@ const startBattleScene = async () => {
   updateSessionUi();
   matchingButton.disabled = true;
   nextScreen.classList.add("is-battle-starting");
+  playerNameButton.hidden = true;
   resetBattle();
   const rouletteRunId = battleState.rouletteRunId;
   await Promise.race([prepareBattleImages(), wait(battleImageWaitMs)]);
@@ -1448,12 +1460,46 @@ const showNextScreen = () => {
   }, titleAppearDelayMs);
 };
 
+if (savedPlayerName) {
+  playerNameButton.textContent = "名前を変更";
+}
+
+playerNameButton.addEventListener("click", () => {
+  playerNameInput.value = savedPlayerName;
+  playerNameError.textContent = "";
+  playerNameDialog.showModal();
+});
+
+playerNameCancelButton.addEventListener("click", () => playerNameDialog.close());
+
+playerNameForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = playerNameInput.value.trim();
+  if (!name) {
+    playerNameError.textContent = "名前を入力してください。";
+    playerNameInput.focus();
+    return;
+  }
+
+  try {
+    localStorage.setItem(playerNameStorageKey, name);
+  } catch {
+    playerNameError.textContent = "このブラウザーに名前を保存できませんでした。";
+    return;
+  }
+
+  savedPlayerName = name;
+  playerNameButton.textContent = "名前を変更";
+  playerNameDialog.close();
+});
+
 matchingButton.addEventListener("click", startBattleScene);
 
 adminButton.addEventListener("click", async () => {
   const authenticated = await showPasswordGate("admin");
   if (authenticated) {
     adminScreen.hidden = false;
+    playerNameButton.hidden = true;
     adminButton.classList.remove("is-visible");
     matchingButton.classList.remove("is-visible");
     sessionNotice?.classList.remove("is-visible");
