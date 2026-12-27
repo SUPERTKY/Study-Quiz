@@ -726,7 +726,7 @@ img {
 .player-name-button {
   position: absolute;
   right: var(--lobby-edge);
-  bottom: var(--lobby-edge);
+  bottom: calc(var(--lobby-edge) + 24px);
   z-index: 2;
   width: clamp(72px, 10.5vw, 123px);
   padding: 0;
