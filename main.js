@@ -14,6 +14,7 @@ const sessionIdlePollMs = 30000;
 const forcedMatchSyncCooldownMs = 3000;
 const turnHandoffWatchdogMs = 9000;
 const matchInterruptedMessage = "対戦が中断されました。";
+const matchInterruptedNoticeMs = 5000;
 const sessionRequestTimeoutMs = 12000;
 const sessionRetryDelayMs = 350;
 const sessionRetryJitterMs = 250;
@@ -174,7 +175,7 @@ const battleState = {
   round: 0,
   closingRound: false,
   adminBusy: false,
-  lobbyNotice: "",
+  sessionLoadFailed: false,
   playerId: localStorage.getItem("schoolRpgPlayerId") || crypto.randomUUID(),
   match: null,
   lastMatchVersion: -1,
@@ -202,6 +203,7 @@ localStorage.setItem("schoolRpgPlayerId", battleState.playerId);
 const playerNameStorageKey = "schoolRpgPlayerName";
 let savedPlayerName = localStorage.getItem(playerNameStorageKey) ?? "";
 let answerIconTimerId = null;
+let matchInterruptedNoticeTimerId = null;
 
 const yourTurnImage = "assets/images/ui/Icon/your_turn.png";
 const enemyTurnImage = "assets/images/ui/Icon/enemy_turn.png";
@@ -421,9 +423,21 @@ const updateSessionUi = () => {
   matchingButton.title = battleState.hosted ? `${subject.label}で参加開始` : "";
   matchingButton.classList.toggle("is-visible", battleState.hosted && titleImage.classList.contains("is-settled"));
   if (sessionNotice) {
-    sessionNotice.hidden = !battleState.lobbyNotice && battleState.hosted && !isEliminated && !battleState.closingRound;
-    sessionNotice.textContent = battleState.lobbyNotice || (!battleState.hosted ? "現在実施していません。管理者が開始するまで参加できません。" : isEliminated ? "今回は終了したため、次の回まで参加できません。" : "参加受付は締め切りです。募集の再開を待ってください。");
-    sessionNotice.classList.toggle("is-visible", !sessionNotice.hidden && titleImage.classList.contains("is-settled"));
+    const interrupted = matchInterruptedNoticeTimerId !== null;
+    sessionNotice.hidden = !interrupted && !battleState.sessionLoadFailed
+      && battleState.hosted && !isEliminated && !battleState.closingRound;
+    if (interrupted) {
+      sessionNotice.textContent = matchInterruptedMessage;
+    } else if (battleState.sessionLoadFailed) {
+      sessionNotice.textContent = "オンラインの実施状態を確認できません。管理者に確認してください。";
+    } else if (!battleState.hosted) {
+      sessionNotice.textContent = "現在実施していません。管理者が開始するまで参加できません。";
+    } else if (isEliminated) {
+      sessionNotice.textContent = "今回は終了したため、次の回まで参加できません。";
+    } else {
+      sessionNotice.textContent = "参加受付は締め切りです。募集の再開を待ってください。";
+    }
+    sessionNotice.classList.toggle("is-visible", !sessionNotice.hidden && adminScreen.hidden && titleImage.classList.contains("is-settled"));
   }
   if (adminStatus) {
     adminStatus.textContent = statusText;
@@ -437,6 +451,7 @@ const updateSessionUi = () => {
 
 const applyRemoteSession = (session) => {
   const wasHosted = battleState.hosted;
+  battleState.sessionLoadFailed = false;
   battleState.hosted = session?.hosted === true;
   battleState.selectedSubjectKey = subjects[session?.selectedSubjectKey] ? session.selectedSubjectKey : "math";
   battleState.tournamentId = Number.isInteger(session?.tournamentId) ? session.tournamentId : battleState.tournamentId;
@@ -455,12 +470,8 @@ const loadRemoteSession = async ({ force = false } = {}) => {
   try {
     applyRemoteSession(await fetchSessionJson(sessionEndpoint, { cache: "no-store" }));
   } catch (error) {
+    battleState.sessionLoadFailed = true;
     updateSessionUi();
-    if (sessionNotice) {
-      sessionNotice.textContent = "オンラインの実施状態を確認できません。管理者に確認してください。";
-      sessionNotice.hidden = false;
-      sessionNotice.classList.toggle("is-visible", titleImage.classList.contains("is-settled"));
-    }
   }
 };
 
@@ -624,6 +635,20 @@ const forceReturnToTitle = (message = "最初の画面に戻りました。") =>
   opponentCharacter.classList.remove("is-falling");
   setBattleMessage(message);
   updateSessionUi();
+};
+
+const clearMatchInterruptedNotice = () => {
+  window.clearTimeout(matchInterruptedNoticeTimerId);
+  matchInterruptedNoticeTimerId = null;
+};
+
+const returnAfterMatchInterrupted = () => {
+  clearMatchInterruptedNotice();
+  matchInterruptedNoticeTimerId = window.setTimeout(() => {
+    matchInterruptedNoticeTimerId = null;
+    updateSessionUi();
+  }, matchInterruptedNoticeMs);
+  forceReturnToTitle(matchInterruptedMessage);
 };
 
 const showResult = async (result) => {
@@ -1066,8 +1091,7 @@ const applyRemoteMatch = (match) => {
   }
 
   if (match.finished && match.disconnectReason) {
-    battleState.lobbyNotice = matchInterruptedMessage;
-    forceReturnToTitle(matchInterruptedMessage);
+    returnAfterMatchInterrupted();
     return;
   }
 
@@ -1154,8 +1178,7 @@ const syncMatch = async ({ force = false } = {}) => {
     if (session.match) {
       applyRemoteMatch(session.match);
     } else if (session.matchStatus === "disconnected") {
-      battleState.lobbyNotice = matchInterruptedMessage;
-      forceReturnToTitle(matchInterruptedMessage);
+      returnAfterMatchInterrupted();
     } else if (session.matchStatus === "missing") {
       forceReturnToTitle("相手との接続状態を確認できませんでした。もう一度参加してください。");
     }
@@ -1432,7 +1455,7 @@ const startBattleScene = async () => {
     return;
   }
 
-  battleState.lobbyNotice = "";
+  clearMatchInterruptedNotice();
   updateSessionUi();
   matchingButton.disabled = true;
   nextScreen.classList.add("is-battle-starting");
